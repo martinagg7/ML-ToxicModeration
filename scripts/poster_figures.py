@@ -1,9 +1,10 @@
 """Figures for the milestone poster, computed from the saved test predictions.
 
 Usage:
-    python scripts/poster_figures.py
+    python scripts/poster_figures.py --run soft_lr2e-05_ep2 --out reports/poster/plots/no_weights
 """
 
+import argparse
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -11,7 +12,13 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT_DIR = ROOT / "reports/poster"
+
+# DistilBERT run and output folder
+parser = argparse.ArgumentParser()
+parser.add_argument("--run", default="soft_lr2e-05_ep2")
+parser.add_argument("--out", default="reports/poster/plots/no_weights")
+args = parser.parse_args()
+OUT_DIR = ROOT / args.out
 
 MAIN_IDENTITIES = {
     "male": "Male", "female": "Female", "homosexual_gay_or_lesbian": "Gay / lesbian",
@@ -26,7 +33,7 @@ identities = identities[identities["split"] == "test"].drop(columns="split")
 
 blocklist = pd.read_parquet(ROOT / "results/predictions/blocklist/test.parquet")
 tfidf = pd.read_parquet(ROOT / "results/predictions/tfidf/test.parquet")
-bert = pd.read_parquet(ROOT / "results/predictions/soft_idw_lr2e-05_ep2/test.parquet")
+bert = pd.read_parquet(ROOT / f"results/predictions/{args.run}/test.parquet")
 preds = {
     "Blocklist": blocklist.assign(pred=blocklist["blocked"]),
     "TF-IDF + LR": tfidf,

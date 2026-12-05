@@ -15,4 +15,5 @@ soft_labels: true                                # [true (train on target), fals
 identity_weights: true                           # [true, false]
 weight_identity_toxic: 2.0                       # loss weight of toxic comments that mention an identity
 weight_identity_nontoxic: 3.0                    # loss weight of non-toxic comments that mention an identity
+extra_data: []                                   # [[], [dynahate], [toxigen], [dynahate, toxigen]] external sentences added to train
 seed: 42

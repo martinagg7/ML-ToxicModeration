@@ -32,6 +32,7 @@ from transformers import (
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_PATH = ROOT / "data/processed/jigsaw_clean.parquet"
+EXTERNAL_PATH = ROOT / "data/processed/external_train.parquet"   # DynaHate and ToxiGen, built in notebook 07
 
 MAIN_IDENTITIES = [
     "male", "female", "homosexual_gay_or_lesbian", "christian", "jewish",
@@ -63,14 +64,19 @@ def load_config():
                 pass
         cfg[key] = parsed
 
-    mode = ("soft" if cfg["soft_labels"] else "hard") + ("_idw" if cfg["identity_weights"] else "")
+    # The identity weights go in the name (e.g. soft_idw2-5) so runs with different weights do not overwrite each other
+    weights = f"_idw{cfg['weight_identity_toxic']:g}-{cfg['weight_identity_nontoxic']:g}"
+    mode = ("soft" if cfg["soft_labels"] else "hard") + (weights if cfg["identity_weights"] else "")
     size = f"_n{cfg['train_size']}" if cfg["train_size"] else ""
-    cfg["run_name"] = f"{mode}_lr{cfg['learning_rate']:g}_ep{cfg['epochs']}{size}"
+    extra = "_ext-" + "-".join(sorted(cfg["extra_data"])) if cfg["extra_data"] else ""
+    cfg["run_name"] = f"{mode}{extra}_lr{cfg['learning_rate']:g}_ep{cfg['epochs']}{size}"
     return cfg
 
 
 cfg = load_config()
 run_dir = ROOT / "models" / cfg["run_name"]
+if (run_dir / "final").exists():
+    raise SystemExit(f"{run_dir} already has a trained model; delete it or change the config to avoid overwriting it")
 metrics_dir = ROOT / "results/metrics" / cfg["run_name"]
 predictions_dir = ROOT / "results/predictions" / cfg["run_name"]
 for d in (metrics_dir, predictions_dir):
@@ -97,6 +103,13 @@ model = AutoModelForSequenceClassification.from_pretrained(
 # Phase 2. Build the DatasetDict, with the soft label and the loss weight of each comment
 
 df = pd.read_parquet(DATA_PATH, columns=["id", "comment_text", "target", "label", "split"] + MAIN_IDENTITIES)
+
+# External sentences go to train only; they have no identity annotations, so their loss weight stays 1
+if cfg["extra_data"]:
+    external = pd.read_parquet(EXTERNAL_PATH)
+    external = external[external["source"].isin(cfg["extra_data"])].drop(columns="source")
+    df = pd.concat([df, external.assign(split="train")], ignore_index=True)
+    print(f"External sentences added to train: {len(external):,} ({', '.join(cfg['extra_data'])})")
 
 # Training target: fraction of raters (soft) or the 0/1 label (hard)
 df["soft_label"] = df["target"] if cfg["soft_labels"] else df["label"].astype(float)
